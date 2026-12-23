@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Temiz 24dp Şırınga / Aşı İkonu (Lucide 1.9dp Rounded Stroke) -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M18,2l4,4M17,7l3,-3M19,9L8.7,19.3c-1,1 -2.5,1 -3.4,0l-0.6,-0.6c-1,-1 -1,-2.5 0,-3.4L15,5M9,11l4,4M5,19l-3,3M14,4l6,6" />
+</vector>

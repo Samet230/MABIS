@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Temiz 24dp Güvenlik / Doğrulama Kalkanı (Lucide 1.9dp Rounded Stroke) -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M12,2.5l7.5,3v5.8c0,5 -3.2,8.9 -7.5,10.2C7.7,20.2 4.5,16.3 4.5,11.3V5.5L12,2.5z" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M9,12.2l2.1,2.1L15.4,10" />
+</vector>

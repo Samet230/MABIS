@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Tüm harici bağlantılarda varsayılan olarak şifreli HTTPS zorunludur -->
+    <base-config cleartextTrafficPermitted="false" />
+
+    <!-- Yalnızca yerel geliştirme / emülatör / yerel LAN backend adreslerinde HTTP izni -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">10.93.130.188</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <domain includeSubdomains="false">10.192.68.219</domain>
+        <domain includeSubdomains="false">10.61.0.64</domain>
+    </domain-config>
+</network-security-config>

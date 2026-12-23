@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">ZooID (MABIS)</string>
+    <string name="mode_cattle">Büyükbaş Hayvanlar</string>
+    <string name="mode_stray">Sokak Hayvanları</string>
+    <string name="mode_both">Her İkisi</string>
+    <string name="welcome_title">Hayvan Biyometrik Kimliklendirme Sistemi</string>
+</resources>
