@@ -1,4 +1,4 @@
-from typing import Dict, Final
+from typing import Dict, Final, Optional, Tuple
 import numpy as np
 
 from src.segmentation.cat_segmenter import CatFaceSegmenter
@@ -36,15 +36,17 @@ class SegmentationRouter:
             targetHeight=targetHeight,
         )
 
-    def SegmentRoi(self, inputImage: np.ndarray, speciesName: str) -> np.ndarray:
-        """Belirtilen türe göre uygun segmentasyon algoritmasını çalıştırır.
+    def SegmentRoiWithStatus(
+        self, inputImage: np.ndarray, speciesName: str
+    ) -> Tuple[np.ndarray, bool, Optional[str]]:
+        """Türe göre segmentasyon yapar ve başarı durumunu döndürür.
 
         Args:
             inputImage: Ham veya ön işlenmiş girdi görüntüsü.
             speciesName: Hedef tür adı ('cattle', 'dog', 'cat').
 
         Returns:
-            np.ndarray: (300, 300) normalize edilmiş ROI matrisi.
+            Tuple[np.ndarray, bool, Optional[str]]: (roiMatrisi, basariliMi, hataNedeni).
         """
         if inputImage is None or inputImage.size == 0:
             raise ValueError("Girdi görüntüsü boş veya None.")
@@ -56,31 +58,42 @@ class SegmentationRouter:
 
         normalizedSpecies = speciesName.strip().lower()
 
-        try:
-            if normalizedSpecies == "cattle":
-                croppedRoi = self.cattleSegmenter.SegmentMuzzle(inputImage)
-            elif normalizedSpecies == "dog":
-                croppedRoi = self.dogSegmenter.SegmentMuzzle(inputImage)
-            elif normalizedSpecies == "cat":
-                croppedRoi = self.catSegmenter.SegmentFace(inputImage)
-            else:
-                raise ValueError(f"Bilinmeyen tür dalı: {normalizedSpecies}")
-
-            # Boyut güvencesi
-            if croppedRoi.shape[:2] != (self.targetHeight, self.targetWidth):
-                import cv2
-                croppedRoi = cv2.resize(
-                    croppedRoi,
-                    (self.targetWidth, self.targetHeight),
-                )
-
-            return croppedRoi
-
-        except Exception as routerException:
-            loggerInstance.error(
-                f"Segmentasyon yönlendiricisinde hata ({speciesName}): {routerException}"
+        if normalizedSpecies == "cattle":
+            roiMatrix, isSuccess, failureReason = (
+                self.cattleSegmenter.SegmentMuzzleWithStatus(inputImage)
             )
-            raise
+        elif normalizedSpecies == "dog":
+            roiMatrix, isSuccess, failureReason = (
+                self.dogSegmenter.SegmentMuzzleWithStatus(inputImage)
+            )
+        elif normalizedSpecies == "cat":
+            roiMatrix, isSuccess, failureReason = (
+                self.catSegmenter.SegmentFaceWithStatus(inputImage)
+            )
+        else:
+            raise ValueError(f"Bilinmeyen tür dalı: {normalizedSpecies}")
+
+        if roiMatrix.shape[:2] != (self.targetHeight, self.targetWidth):
+            import cv2
+            roiMatrix = cv2.resize(
+                roiMatrix,
+                (self.targetWidth, self.targetHeight),
+            )
+
+        return roiMatrix, isSuccess, failureReason
+
+    def SegmentRoi(self, inputImage: np.ndarray, speciesName: str) -> np.ndarray:
+        """Belirtilen türe göre uygun segmentasyon algoritmasını çalıştırır.
+
+        Args:
+            inputImage: Ham veya ön işlenmiş girdi görüntüsü.
+            speciesName: Hedef tür adı ('cattle', 'dog', 'cat').
+
+        Returns:
+            np.ndarray: (300, 300) normalize edilmiş ROI matrisi.
+        """
+        croppedRoi, _, _ = self.SegmentRoiWithStatus(inputImage, speciesName)
+        return croppedRoi
 
 
 # Dokümanlarda tanımlanan standart sözleşme fonksiyonu (ARCHITECTURE.md ve AGENTS.md)

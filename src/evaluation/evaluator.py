@@ -3,9 +3,12 @@ import numpy as np
 from sklearn.metrics import (
     classification_report,
     confusion_matrix,
+    det_curve,
     f1_score,
     precision_score,
     recall_score,
+    roc_auc_score,
+    roc_curve,
 )
 
 from src.utils.logger import GetLogger
@@ -289,6 +292,171 @@ class BiometricEvaluator:
 
         return calculatedEER, optimalThreshold
 
+    @staticmethod
+    def CalculateROCCurve(
+        genuineScores: Sequence[float],
+        impostorScores: Sequence[float],
+    ) -> Dict[str, Any]:
+        """Doğrulama ve açık-küme için ROC (Receiver Operating Characteristic) eğrisini ve AUROC değerini hesaplar.
+
+        Args:
+            genuineScores: Pozitif/Gerçek eşleşme skorları.
+            impostorScores: Negatif/Sahte eşleşme skorları.
+
+        Returns:
+            Dict[str, Any]: farList (FPR), tarList (TPR), thresholds, auroc.
+        """
+        if len(genuineScores) == 0 or len(impostorScores) == 0:
+            return {
+                "farList": [],
+                "tarList": [],
+                "thresholds": [],
+                "auroc": 0.0,
+            }
+
+        binaryLabels = np.concatenate(
+            [np.ones(len(genuineScores), dtype=int), np.zeros(len(impostorScores), dtype=int)]
+        )
+        combinedScores = np.concatenate([genuineScores, impostorScores])
+
+        falsePositiveRates, truePositiveRates, thresholdsArray = roc_curve(
+            binaryLabels, combinedScores
+        )
+        aurocValue = float(roc_auc_score(binaryLabels, combinedScores))
+
+        return {
+            "farList": [float(val) for val in falsePositiveRates],
+            "tarList": [float(val) for val in truePositiveRates],
+            "thresholds": [float(val) for val in thresholdsArray],
+            "auroc": aurocValue,
+        }
+
+    @staticmethod
+    def CalculateDETCurve(
+        genuineScores: Sequence[float],
+        impostorScores: Sequence[float],
+    ) -> Dict[str, Any]:
+        """DET (Detection Error Tradeoff) eğrisi için FAR ve FRR listelerini hesaplar.
+
+        Args:
+            genuineScores: Gerçek eşleşme skorları.
+            impostorScores: Sahte eşleşme skorları.
+
+        Returns:
+            Dict[str, Any]: farList (FAR), frrList (FRR), thresholds.
+        """
+        if len(genuineScores) == 0 or len(impostorScores) == 0:
+            return {
+                "farList": [],
+                "frrList": [],
+                "thresholds": [],
+            }
+
+        binaryLabels = np.concatenate(
+            [np.ones(len(genuineScores), dtype=int), np.zeros(len(impostorScores), dtype=int)]
+        )
+        combinedScores = np.concatenate([genuineScores, impostorScores])
+
+        falsePositiveRates, falseNegativeRates, thresholdsArray = det_curve(
+            binaryLabels, combinedScores
+        )
+
+        return {
+            "farList": [float(val) for val in falsePositiveRates],
+            "frrList": [float(val) for val in falseNegativeRates],
+            "thresholds": [float(val) for val in thresholdsArray],
+        }
+
+    def EvaluateOpenSet(
+        self,
+        knownQueryResults: Sequence[Tuple[str, str, float]],
+        unknownQueryResults: Sequence[Tuple[str, str, float]],
+        decisionThreshold: Optional[float] = None,
+        targetFAR: float = 0.01,
+    ) -> Dict[str, Any]:
+        """Açık-küme (Open-Set - E3 / FR-08) tanıma ve ret performansını değerlendirir.
+
+        Args:
+            knownQueryResults: Galeride kayıtlı hayvanların sorgu sonuçları [(trueAnimalId, predictedAnimalId, topScore), ...].
+            unknownQueryResults: Galeride kaydı olmayan yabancı hayvanların sorgu sonuçları [(trueAnimalId, predictedAnimalId, topScore), ...].
+            decisionThreshold: Belirlenmiş ret eşiği (None ise hedef FAR sağlayan eşik seçilir).
+            targetFAR: Hedef False Alarm / False Acceptance Rate (varsayılan: 0.01, yani %1).
+
+        Returns:
+            Dict[str, Any]: Open-set metrikleri (DIR, FAR, CRR, FRR, AUROC, targetFarThreshold, dirAtTargetFar).
+        """
+        totalKnown = len(knownQueryResults)
+        totalUnknown = len(unknownQueryResults)
+
+        if totalKnown == 0 or totalUnknown == 0:
+            raise ValueError("Hem bilinen hem bilinmeyen sorgu sonuçları sağlanmalıdır.")
+
+        knownScores = [resultItem[2] for resultItem in knownQueryResults]
+        unknownScores = [resultItem[2] for resultItem in unknownQueryResults]
+
+        # 1. Bilinen vs Bilinmeyen AUROC hesabı
+        binaryLabels = np.concatenate(
+            [np.ones(totalKnown, dtype=int), np.zeros(totalUnknown, dtype=int)]
+        )
+        combinedScores = np.concatenate([knownScores, unknownScores])
+        try:
+            openSetAuroc = float(roc_auc_score(binaryLabels, combinedScores))
+        except Exception:
+            openSetAuroc = 0.0
+
+        # 2. Hedef FAR eşiğini bul (unknown skorların dağılımı üzerinden)
+        # FAR_open(theta) <= targetFAR olması için theta >= (1 - targetFAR) persentil
+        sortedUnknownScores = sorted(unknownScores)
+        percentileIndex = int(np.ceil((1.0 - targetFAR) * totalUnknown)) - 1
+        percentileIndex = max(0, min(totalUnknown - 1, percentileIndex))
+        targetFarThreshold = float(sortedUnknownScores[percentileIndex])
+
+        # Hedef FAR eşiğindeki DIR
+        correctIdentificationsAtTargetFar = sum(
+            1
+            for trueId, predId, score in knownQueryResults
+            if score >= targetFarThreshold and predId == trueId
+        )
+        dirAtTargetFar = float(correctIdentificationsAtTargetFar / totalKnown)
+
+        # 3. Uygulanacak eşik (verilmediyse targetFarThreshold kullanılır)
+        activeThreshold = (
+            float(decisionThreshold) if decisionThreshold is not None else targetFarThreshold
+        )
+
+        # Karar metrikleri
+        correctIdentifications = sum(
+            1
+            for trueId, predId, score in knownQueryResults
+            if score >= activeThreshold and predId == trueId
+        )
+        falseRejections = sum(
+            1 for _, _, score in knownQueryResults if score < activeThreshold
+        )
+        falseAcceptances = sum(
+            1 for _, _, score in unknownQueryResults if score >= activeThreshold
+        )
+        correctRejections = totalUnknown - falseAcceptances
+
+        correctIdentificationRate = float(correctIdentifications / totalKnown)
+        falseAcceptanceRate = float(falseAcceptances / totalUnknown)
+        correctRejectionRate = float(correctRejections / totalUnknown)
+        falseRejectionRate = float(falseRejections / totalKnown)
+
+        return {
+            "totalKnownQueries": totalKnown,
+            "totalUnknownQueries": totalUnknown,
+            "appliedThreshold": activeThreshold,
+            "correctIdentificationRate": correctIdentificationRate,
+            "falseAcceptanceRate": falseAcceptanceRate,
+            "correctRejectionRate": correctRejectionRate,
+            "falseRejectionRate": falseRejectionRate,
+            "targetFarThreshold": targetFarThreshold,
+            "dirAtTargetFar": dirAtTargetFar,
+            "targetFar": targetFAR,
+            "openSetAuroc": openSetAuroc,
+        }
+
 
 # Dokümanlarda tanımlanan standart sözleşme fonksiyonu (ARCHITECTURE.md ve AGENTS.md)
 _defaultEvaluator = BiometricEvaluator()
@@ -343,3 +511,28 @@ def evaluate_verification(
     metricsReport["optimalThreshold"] = optimalThreshold
     metricsReport["decidabilityIndex"] = decidabilityIndex
     return metricsReport
+
+
+def evaluate_open_set(
+    known_queries: Sequence[Tuple[str, str, float]],
+    unknown_queries: Sequence[Tuple[str, str, float]],
+    threshold: Optional[float] = None,
+    target_far: float = 0.01,
+) -> Dict[str, Any]:
+    """ZooID standart açık-küme (open-set / FR-08) değerlendirme modül fonksiyonu.
+
+    Args:
+        known_queries: Bilinen hayvanlara ait sorgu sonuçları [(trueId, predId, score), ...].
+        unknown_queries: Bilinmeyen hayvanlara ait sorgu sonuçları [(trueId, predId, score), ...].
+        threshold: İsteğe bağlı karar eşiği.
+        target_far: Hedef FAR oranı (varsayılan: 0.01).
+
+    Returns:
+        Dict[str, Any]: Açık-küme tanıma ve ret performans metrikleri.
+    """
+    return _defaultEvaluator.EvaluateOpenSet(
+        knownQueryResults=known_queries,
+        unknownQueryResults=unknown_queries,
+        decisionThreshold=threshold,
+        targetFAR=target_far,
+    )

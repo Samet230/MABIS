@@ -38,12 +38,14 @@ METHOD_GLCM: Final[str] = "glcm"
 METHOD_LBP_GLCM: Final[str] = "lbp_glcm"
 METHOD_SIFT: Final[str] = "sift"
 METHOD_ORB: Final[str] = "orb"
+METHOD_HYBRID: Final[str] = "hybrid"
 VALID_FEATURE_METHODS: Final[Tuple[str, ...]] = (
     METHOD_LBP,
     METHOD_GLCM,
     METHOD_LBP_GLCM,
     METHOD_SIFT,
     METHOD_ORB,
+    METHOD_HYBRID,
 )
 
 # LBP Parametreleri
@@ -72,6 +74,25 @@ DEFAULT_KNN_NEIGHBORS: Final[int] = 1
 
 # Depolama ve Supabase Yapılandırması
 import os
+
+def _LoadDotEnv(envPath: Path) -> None:
+    """Proje kökündeki .env dosyasını os.environ içine yükler."""
+    if envPath.exists():
+        try:
+            with open(envPath, "r", encoding="utf-8") as envFile:
+                for line in envFile:
+                    cleanLine = line.strip()
+                    if cleanLine and not cleanLine.startswith("#") and "=" in cleanLine:
+                        keyPart, valuePart = cleanLine.split("=", 1)
+                        cleanKey = keyPart.strip()
+                        cleanVal = valuePart.strip().strip("'\"")
+                        if cleanKey not in os.environ:
+                            os.environ[cleanKey] = cleanVal
+        except Exception:
+            pass
+
+_LoadDotEnv(PROJECT_ROOT_DIR / ".env")
+
 SUPABASE_URL: Final[str] = os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY: Final[str] = os.environ.get("SUPABASE_KEY", "")
 SUPABASE_SERVICE_ROLE_KEY: Final[str] = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")

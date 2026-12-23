@@ -6,6 +6,7 @@ import random
 import sqlite3
 import string
 from typing import Any, Dict, List, Optional, Tuple
+import uuid
 
 from src.utils.config import (
     DATA_DIR,
@@ -203,7 +204,10 @@ class RepositoryManager:
         if cleanType not in (REPO_TYPE_PRIVATE, REPO_TYPE_PUBLIC):
             raise ValueError(f"Geçersiz depo tipi: {cleanType}")
 
-        cleanRepoId = repoId or f"repo_{cleanCategory}_{int(datetime.now().timestamp())}_{random.randint(100, 999)}"
+        cleanRepoId = (
+            repoId
+            or f"repo_{cleanCategory}_{int(datetime.now().timestamp() * 1000)}_{uuid.uuid4().hex[:8]}"
+        )
 
         accessCode = None
         if cleanType == REPO_TYPE_PRIVATE:

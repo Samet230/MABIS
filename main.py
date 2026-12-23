@@ -6,6 +6,7 @@ from typing import List, Optional
 from src.data.convert_dataset import DatasetConverter
 from src.data.split_data import DatasetSplitter
 from src.database.db_manager import DatabaseManager
+from src.enrollment.enrollment_manager import EnrollmentManager
 from src.evaluation.evaluator import evaluate
 from src.experiments.ablation import AblationExperiment
 from src.features.feature_extractor import extract_features
@@ -26,8 +27,7 @@ loggerInstance = GetLogger("MainCLI")
 
 
 def HandleRegisterCommand(argumentNamespace: argparse.Namespace) -> int:
-    """Hayvan biyometrik kaydını gerçekleştirir."""
-    imagePath = Path(argumentNamespace.image).resolve()
+    """Hayvan biyometrik kaydını (tekil veya çoklu kare) gerçekleştirir."""
     speciesName = argumentNamespace.species.strip().lower()
     animalId = argumentNamespace.id.strip()
     featureMethod = argumentNamespace.method.strip().lower()
@@ -36,25 +36,53 @@ def HandleRegisterCommand(argumentNamespace: argparse.Namespace) -> int:
         loggerInstance.error(f"Geçersiz tür '{speciesName}'. Desteklenenler: {VALID_SPECIES}")
         return 1
 
-    inputImage = ReadImage(imagePath)
-    if inputImage is None:
-        loggerInstance.error(f"Görüntü dosyası okunamadı: {imagePath}")
+    candidateImagePaths: List[Path] = []
+    if getattr(argumentNamespace, "image_dir", None):
+        directoryPath = Path(argumentNamespace.image_dir).resolve()
+        if directoryPath.is_dir():
+            for fileCandidate in sorted(directoryPath.iterdir()):
+                if fileCandidate.is_file() and fileCandidate.suffix.lower() in (".jpg", ".jpeg", ".png"):
+                    candidateImagePaths.append(fileCandidate)
+        else:
+            loggerInstance.error(f"Görüntü klasörü bulunamadı: {directoryPath}")
+            return 1
+
+    if getattr(argumentNamespace, "images", None):
+        for pathStr in argumentNamespace.images:
+            candidateImagePaths.append(Path(pathStr).resolve())
+
+    if getattr(argumentNamespace, "image", None):
+        candidateImagePaths.append(Path(argumentNamespace.image).resolve())
+
+    if not candidateImagePaths:
+        loggerInstance.error("Kayıt için hiçbir görüntü yolu sağlanmadı (--image, --images veya --image-dir belirtiniz).")
         return 1
 
     try:
-        preprocessed = preprocess(inputImage)
-        roi = segment_roi(preprocessed, speciesName)
-        features = extract_features(roi, method=featureMethod)
+        manager = EnrollmentManager()
+        # Eğer sadece tekil bir --image parametresi verildiyse geriye dönük uyumluluk için min_shots şartını 1'e esnet
+        isSingleShotLegacy = (
+            getattr(argumentNamespace, "image", None) is not None
+            and not getattr(argumentNamespace, "images", None)
+            and not getattr(argumentNamespace, "image_dir", None)
+        )
+        if isSingleShotLegacy:
+            manager.minShotsRequired = 1
 
-        dbManager = DatabaseManager()
-        dbManager.RegisterAnimal(
+        summary = manager.EnrollFromFiles(
             animalId=animalId,
             speciesName=speciesName,
-            featureVector=features,
-            metadataDict={"sourcePath": str(imagePath), "method": featureMethod},
+            imageFilePaths=candidateImagePaths,
+            metadataDict={"source": "cli_register"},
+            featureMethod=featureMethod,
         )
-        print(f"[BAŞARILI] '{animalId}' ({speciesName}) sisteme başarıyla kaydedildi.")
-        return 0
+
+        if summary.isEnrollmentSuccess:
+            print(f"[BAŞARILI] '{animalId}' ({speciesName}) sisteme başarıyla kaydedildi. ({summary.acceptedShotsCount} kaliteli kare kaydedildi).")
+            return 0
+        else:
+            print(f"[HATA] Kayıt başarısız: {summary.statusMessage}")
+            return 1
     except Exception as registerException:
         loggerInstance.error(f"Kayıt hatası: {registerException}")
         return 1
@@ -219,6 +247,58 @@ def HandleAblationCommand(argumentNamespace: argparse.Namespace) -> int:
         return 1
 
 
+def HandleDeleteCommand(argumentNamespace: argparse.Namespace) -> int:
+    """Hayvan kaydını ve özniteliklerini veritabanından siler (FR-10)."""
+    animalId = argumentNamespace.id.strip()
+    speciesName = argumentNamespace.species.strip().lower() if argumentNamespace.species else None
+    operatorId = getattr(argumentNamespace, "operator", "cli_user")
+    reason = getattr(argumentNamespace, "reason", "cli_manual_deletion")
+
+    dbManager = DatabaseManager()
+    try:
+        deletedCount = dbManager.DeleteAnimal(
+            animalId=animalId,
+            speciesName=speciesName,
+            operatorId=operatorId,
+            reason=reason,
+        )
+        if deletedCount > 0:
+            print(f"[BAŞARILI] '{animalId}' kimlikli hayvana ait {deletedCount} biyometrik kayıt silindi.")
+            return 0
+        else:
+            print(f"[UYARI] '{animalId}' kimlikli hayvana ait kayıt bulunamadı.")
+            return 1
+    except Exception as deleteException:
+        loggerInstance.error(f"Silme hatası: {deleteException}")
+        return 1
+
+
+def HandleAuditCommand(argumentNamespace: argparse.Namespace) -> int:
+    """Sistem denetim izi (audit log) kayıtlarını listeler (FR-10)."""
+    animalId = argumentNamespace.id.strip() if argumentNamespace.id else None
+    actionType = argumentNamespace.action.strip().upper() if argumentNamespace.action else None
+    limit = argumentNamespace.limit
+
+    dbManager = DatabaseManager()
+    try:
+        logs = dbManager.GetAuditLogs(animalId=animalId, actionType=actionType, limit=limit)
+        print(f"\n--- ZooID Denetim İzi Geçmişi (Toplam: {len(logs)}) ---")
+        if not logs:
+            print("Kayıtlı işlem bulunamadı.")
+            return 0
+
+        header = f"{'ID':<6} | {'Tarih':<20} | {'Eylem':<10} | {'Hayvan ID':<15} | {'Tür':<8} | {'Operatör':<10}"
+        print(header)
+        print("-" * len(header))
+        for log in logs:
+            print(f"{log['logId']:<6} | {str(log['timestamp']):<20} | {log['actionType']:<10} | "
+                  f"{log['animalId']:<15} | {log['species']:<8} | {log['operatorId']:<10}")
+        return 0
+    except Exception as auditException:
+        loggerInstance.error(f"Denetim izi sorgulama hatası: {auditException}")
+        return 1
+
+
 def BuildCommandLineParser() -> argparse.ArgumentParser:
     """Komut satırı argüman ayrıştırıcısını yapılandırır."""
     parser = argparse.ArgumentParser(
@@ -227,9 +307,11 @@ def BuildCommandLineParser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", help="Alt komutlar")
 
-    # register
-    registerParser = subparsers.add_parser("register", help="Hayvanı sisteme kaydet")
-    registerParser.add_argument("--image", required=True, help="Görüntü dosya yolu")
+    # register (Tekil veya Çoklu Kare / Multi-Shot Enrollment)
+    registerParser = subparsers.add_parser("register", help="Hayvanı sisteme kaydet (Tekil veya Çoklu Kare)")
+    registerParser.add_argument("--image", required=False, help="Tekil görüntü dosya yolu")
+    registerParser.add_argument("--images", nargs="+", required=False, help="Çoklu görüntü dosya yolları (FR-04)")
+    registerParser.add_argument("--image-dir", required=False, help="Görüntülerin bulunduğu klasör yolu")
     registerParser.add_argument("--id", required=True, help="Hayvan kimliği (ID)")
     registerParser.add_argument("--species", required=True, choices=VALID_SPECIES, help="Hayvan türü")
     registerParser.add_argument("--method", default=METHOD_LBP_GLCM, choices=VALID_FEATURE_METHODS, help="Öznitelik yöntemi")
@@ -265,9 +347,18 @@ def BuildCommandLineParser() -> argparse.ArgumentParser:
     convertParser.add_argument("--source", required=True, help="Kaynak klasör")
     convertParser.add_argument("--species", required=True, choices=VALID_SPECIES, help="Hayvan türü")
 
-    # ablation
-    ablationParser = subparsers.add_parser("ablation", help="Yöntem karşılaştırma deneyi yürüt")
-    ablationParser.add_argument("--split-file", required=True, help="Ayrım JSON dosyası")
+    # delete (FR-10)
+    deleteParser = subparsers.add_parser("delete", help="Hayvan biyometrik kaydını sil (FR-10)")
+    deleteParser.add_argument("--id", required=True, help="Silinecek hayvan kimliği")
+    deleteParser.add_argument("--species", required=False, choices=VALID_SPECIES, help="Opsiyonel tür filtresi")
+    deleteParser.add_argument("--operator", default="cli_user", help="İşlemi yapan operatör adı")
+    deleteParser.add_argument("--reason", default="cli_manual_deletion", help="Silme gerekçesi")
+
+    # audit (FR-10)
+    auditParser = subparsers.add_parser("audit", help="Denetim izi (audit log) kayıtlarını listele (FR-10)")
+    auditParser.add_argument("--id", required=False, help="Filtrelenecek hayvan kimliği")
+    auditParser.add_argument("--action", required=False, choices=["REGISTER", "UPDATE", "DELETE"], help="Eylem türü filtresi")
+    auditParser.add_argument("--limit", default=20, type=int, help="Gösterilecek azami kayıt adedi (varsayılan: 20)")
 
     return parser
 
@@ -287,6 +378,10 @@ def Main() -> int:
         return HandleIdentifyCommand(parsedArguments)
     elif parsedArguments.command == "verify":
         return HandleVerifyCommand(parsedArguments)
+    elif parsedArguments.command == "delete":
+        return HandleDeleteCommand(parsedArguments)
+    elif parsedArguments.command == "audit":
+        return HandleAuditCommand(parsedArguments)
     elif parsedArguments.command == "web":
         return HandleWebCommand(parsedArguments)
     elif parsedArguments.command == "split":

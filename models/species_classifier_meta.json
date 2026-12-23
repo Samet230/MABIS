@@ -1,0 +1,155 @@
+{
+  "modelName": "LinearSVC_Calibrated",
+  "featureVersion": "species_features_v1",
+  "featureDim": 696,
+  "classes": [
+    "cattle",
+    "dog",
+    "cat"
+  ],
+  "rejectThresholdDogInCattle": 0.45,
+  "rejectThresholdCattleInDog": 0.45,
+  "rejectThresholds": {
+    "dogInCattle": 0.45,
+    "catInCattle": 0.48,
+    "cattleInDog": 0.45,
+    "catInDog": 0.45,
+    "cattleInCat": 0.45,
+    "dogInCat": 0.45
+  },
+  "featureVersionComparison": {
+    "species_features_v1": {
+      "featureDim": 696,
+      "extractSeconds": 330.82,
+      "bestModel": "LinearSVC_Calibrated",
+      "benchmarks": {
+        "LinearSVC_Calibrated": {
+          "valAccuracy": 0.9671,
+          "valBalancedAccuracy": 0.9637,
+          "valMacroF1": 0.9642,
+          "fitSeconds": 10.69
+        },
+        "RBF_SVC": {
+          "valAccuracy": 0.9617,
+          "valBalancedAccuracy": 0.9547,
+          "valMacroF1": 0.9569,
+          "fitSeconds": 36.28
+        },
+        "HistGradientBoosting": {
+          "valAccuracy": 0.9628,
+          "valBalancedAccuracy": 0.9616,
+          "valMacroF1": 0.9606,
+          "fitSeconds": 254.23
+        }
+      }
+    }
+  },
+  "validationBenchmarks": {
+    "LinearSVC_Calibrated": {
+      "valAccuracy": 0.9671,
+      "valBalancedAccuracy": 0.9637,
+      "valMacroF1": 0.9642,
+      "fitSeconds": 10.69
+    },
+    "RBF_SVC": {
+      "valAccuracy": 0.9617,
+      "valBalancedAccuracy": 0.9547,
+      "valMacroF1": 0.9569,
+      "fitSeconds": 36.28
+    },
+    "HistGradientBoosting": {
+      "valAccuracy": 0.9628,
+      "valBalancedAccuracy": 0.9616,
+      "valMacroF1": 0.9606,
+      "fitSeconds": 254.23
+    }
+  },
+  "calibration": {
+    "dogInCattle": {
+      "threshold": 0.45,
+      "valCrossSpeciesRejectionRate": 0.9825,
+      "valGenuineFalseRejectRate": 0.0191
+    },
+    "catInCattle": {
+      "threshold": 0.48,
+      "valCrossSpeciesRejectionRate": 0.9671,
+      "valGenuineFalseRejectRate": 0.0287
+    },
+    "cattleInDog": {
+      "threshold": 0.45,
+      "valCrossSpeciesRejectionRate": 0.9426,
+      "valGenuineFalseRejectRate": 0.005
+    },
+    "catInDog": {
+      "threshold": 0.45,
+      "valCrossSpeciesRejectionRate": 0.9737,
+      "valGenuineFalseRejectRate": 0.015
+    },
+    "cattleInCat": {
+      "threshold": 0.45,
+      "valCrossSpeciesRejectionRate": 0.9426,
+      "valGenuineFalseRejectRate": 0.0263
+    },
+    "dogInCat": {
+      "threshold": 0.45,
+      "valCrossSpeciesRejectionRate": 0.9825,
+      "valGenuineFalseRejectRate": 0.0132
+    }
+  },
+  "testMetrics": {
+    "sampleCount": 920,
+    "cattleTestCount": 212,
+    "dogTestCount": 400,
+    "catTestCount": 308,
+    "accuracy": 0.9815,
+    "balancedAccuracy": 0.9806,
+    "macroF1": 0.9806,
+    "confusionMatrix_0Cattle_1Dog_2Cat": [
+      [
+        208,
+        2,
+        2
+      ],
+      [
+        0,
+        396,
+        4
+      ],
+      [
+        5,
+        4,
+        299
+      ]
+    ],
+    "perClassReport": {
+      "cattle": {
+        "precision": 0.9765,
+        "recall": 0.9811,
+        "f1": 0.9788
+      },
+      "dog": {
+        "precision": 0.9851,
+        "recall": 0.99,
+        "f1": 0.9875
+      },
+      "cat": {
+        "precision": 0.9803,
+        "recall": 0.9708,
+        "f1": 0.9755
+      }
+    },
+    "dogInCattle_CrossRejectRate": 0.995,
+    "dogInCattle_GenuineFalseRejectRate": 0.0142,
+    "catInCattle_CrossRejectRate": 0.9708,
+    "catInCattle_GenuineFalseRejectRate": 0.0047,
+    "cattleInDog_CrossRejectRate": 0.9811,
+    "cattleInDog_GenuineFalseRejectRate": 0.0025,
+    "catInDog_CrossRejectRate": 0.9773,
+    "catInDog_GenuineFalseRejectRate": 0.0125,
+    "cattleInCat_CrossRejectRate": 0.9811,
+    "cattleInCat_GenuineFalseRejectRate": 0.0195,
+    "dogInCat_CrossRejectRate": 0.995,
+    "dogInCat_GenuineFalseRejectRate": 0.0162,
+    "classifierPredictMsPerSample": 0.0256
+  }
+}

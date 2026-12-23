@@ -1,0 +1,77 @@
+{
+  "modelName": "RandomForest_Shallow",
+  "featureVersion": "occlusion_features_v1",
+  "featureDim": 189,
+  "classes": [
+    "clean_muzzle",
+    "occluded_muzzle"
+  ],
+  "rejectThresholdOccluded": 0.59,
+  "validationBenchmarks": {
+    "LogisticRegression_L2": {
+      "valAccuracy": 0.7193,
+      "valBalancedAccuracy": 0.6842,
+      "valRocAuc": 0.8227,
+      "valRecallAtMaxFrr": 0.1579,
+      "valFrrAtCalibrated": 0.0789,
+      "fitSeconds": 0.21
+    },
+    "LinearSVC_Calibrated": {
+      "valAccuracy": 0.6667,
+      "valBalancedAccuracy": 0.5132,
+      "valRocAuc": 0.8518,
+      "valRecallAtMaxFrr": 0.2105,
+      "valFrrAtCalibrated": 0.0789,
+      "fitSeconds": 0.17
+    },
+    "RBF_SVC_Calibrated": {
+      "valAccuracy": 0.7544,
+      "valBalancedAccuracy": 0.7368,
+      "valRocAuc": 0.8338,
+      "valRecallAtMaxFrr": 0.1579,
+      "valFrrAtCalibrated": 0.0789,
+      "fitSeconds": 0.13
+    },
+    "RandomForest_Shallow": {
+      "valAccuracy": 0.7719,
+      "valBalancedAccuracy": 0.7368,
+      "valRocAuc": 0.8809,
+      "valRecallAtMaxFrr": 0.5263,
+      "valFrrAtCalibrated": 0.0789,
+      "fitSeconds": 1.96
+    },
+    "HistGradientBoosting_Reg": {
+      "valAccuracy": 0.7544,
+      "valBalancedAccuracy": 0.6974,
+      "valRocAuc": 0.8698,
+      "valRecallAtMaxFrr": 0.3684,
+      "valFrrAtCalibrated": 0.0789,
+      "fitSeconds": 0.77
+    }
+  },
+  "validationCalibration": {
+    "maxCleanFrrTarget": 0.08,
+    "valCleanFrr": 0.0789,
+    "valOccludedRecall": 0.5263
+  },
+  "testMetrics": {
+    "sampleCount": 71,
+    "cleanTestCount": 48,
+    "occludedTestCount": 23,
+    "accuracy": 0.831,
+    "balancedAccuracy": 0.8071,
+    "rocAuc": 0.8986,
+    "cleanFalseRejectRate": 0.125,
+    "occludedRecall": 0.7391,
+    "confusionMatrix_0Clean_1Occluded": [
+      [
+        42,
+        6
+      ],
+      [
+        6,
+        17
+      ]
+    ]
+  }
+}

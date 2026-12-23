@@ -6,6 +6,7 @@ from src.features.keypoint_extractor import KeypointFeatureExtractor
 from src.features.lbp_extractor import LbpFeatureExtractor
 from src.utils.config import (
     METHOD_GLCM,
+    METHOD_HYBRID,
     METHOD_LBP,
     METHOD_LBP_GLCM,
     METHOD_ORB,
@@ -72,7 +73,7 @@ class UnifiedFeatureExtractor:
             elif normalizedMethod == METHOD_SIFT:
                 return self.keypointExtractor.ExtractFeatures(roiImage, method="sift")
 
-            elif normalizedMethod == METHOD_ORB:
+            elif normalizedMethod == METHOD_ORB or normalizedMethod == METHOD_HYBRID:
                 return self.keypointExtractor.ExtractFeatures(roiImage, method="orb")
 
             else:

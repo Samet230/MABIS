@@ -1,6 +1,8 @@
+from pathlib import Path
 from typing import Dict, Final, List, Optional, Tuple
 import cv2
 import numpy as np
+import yaml
 
 from src.database.db_manager import DatabaseManager, _defaultDatabaseManager
 from src.utils.config import LOWE_RATIO_THRESHOLD, VALID_SPECIES
@@ -22,6 +24,7 @@ NORMALIZATION_INLIER_COUNT: Final[float] = 30.0
 NORMALIZATION_GOOD_MATCH_COUNT: Final[float] = 40.0
 DEFAULT_VERIFICATION_THRESHOLD: Final[float] = 0.08
 DEFAULT_OPEN_SET_REJECTION_THRESHOLD: Final[float] = 0.05
+DEFAULT_THRESHOLDS_CONFIG_PATH: Final[Path] = Path("configs/thresholds.yaml")
 UNKNOWN_ANIMAL_LABEL: Final[str] = "unknown"
 
 
@@ -32,17 +35,78 @@ class MatchingEngine:
         self,
         databaseManager: DatabaseManager = _defaultDatabaseManager,
         metric: str = "chi_square",
+        thresholdsConfigPath: Optional[Path] = None,
     ) -> None:
         """Eşleştirme motorunu başlatır.
 
         Args:
             databaseManager: Kayıtların okunacağı veritabanı yöneticisi.
             metric: 1D vektörler için benzerlik metriği ('chi_square' veya 'cosine').
+            thresholdsConfigPath: İsteğe bağlı eşik YAML yapılandırma dosyası.
         """
         self.databaseManager = databaseManager
         self.metric = metric
+        self.configPath = (
+            Path(thresholdsConfigPath).resolve()
+            if thresholdsConfigPath
+            else DEFAULT_THRESHOLDS_CONFIG_PATH
+        )
+        self.speciesThresholds: Dict[str, Dict[str, float]] = {}
+        self.hybridConfig: Dict[str, Dict[str, object]] = {}
+        self.LoadThresholds()
         self.bfMatcherL2 = cv2.BFMatcher(cv2.NORM_L2)
         self.bfMatcherHamming = cv2.BFMatcher(cv2.NORM_HAMMING)
+
+    def LoadThresholds(self) -> None:
+        """configs/thresholds.yaml dosyasından türe özel biyometrik ve hibrit karar eşiklerini yükler."""
+        if not self.configPath.is_file():
+            return
+        try:
+            with open(self.configPath, "r", encoding="utf-8") as yamlFile:
+                yamlData = yaml.safe_load(yamlFile) or {}
+            self.speciesThresholds = yamlData.get("thresholds", {})
+            self.hybridConfig = yamlData.get("hybrid", {}) or {}
+        except Exception as loadErr:
+            loggerInstance.warning(f"Eşik dosyası yüklenemedi ({self.configPath}): {loadErr}")
+
+    def GetHybridWeights(self, speciesName: str) -> Dict[str, float]:
+        """Türe göre kalibre edilmiş hibrit füzyon ağırlıklarını döndürür."""
+        cleanSpecies = speciesName.strip().lower()
+        speciesHybrid = self.hybridConfig.get(cleanSpecies, {})
+        rawWeights = speciesHybrid.get("weights") if isinstance(speciesHybrid, dict) else None
+        if isinstance(rawWeights, dict) and rawWeights:
+            return {str(key): float(val) for key, val in rawWeights.items() if float(val) > 0.0}
+        return {"orb_roi": 0.45, "sift_roi": 0.55}
+
+    def GetHybridDefaultThreshold(self, speciesName: str) -> float:
+        """Hibrit eşleştirici için türe özel doğrulama (match) eşiğini döndürür."""
+        cleanSpecies = speciesName.strip().lower()
+        speciesHybrid = self.hybridConfig.get(cleanSpecies, {})
+        if isinstance(speciesHybrid, dict) and "match_threshold" in speciesHybrid:
+            return float(speciesHybrid["match_threshold"])
+        return self.GetDefaultThreshold(cleanSpecies)
+
+    def GetHybridUnknownThreshold(self, speciesName: str) -> float:
+        """Hibrit eşleştirici için türe özel açık-küme ret (unknown) eşiğini döndürür."""
+        cleanSpecies = speciesName.strip().lower()
+        speciesHybrid = self.hybridConfig.get(cleanSpecies, {})
+        if isinstance(speciesHybrid, dict) and "unknown_threshold" in speciesHybrid:
+            return float(speciesHybrid["unknown_threshold"])
+        return self.GetUnknownThreshold(cleanSpecies)
+
+    def GetDefaultThreshold(self, speciesName: str) -> float:
+        """Türe göre yapılandırılmış varsayılan doğrulama eşiğini döndürür."""
+        cleanSpecies = speciesName.strip().lower()
+        speciesConfig = self.speciesThresholds.get(cleanSpecies, {})
+        return float(speciesConfig.get("match_threshold", DEFAULT_VERIFICATION_THRESHOLD))
+
+    def GetUnknownThreshold(self, speciesName: str) -> float:
+        """Türe göre yapılandırılmış varsayılan açık-küme (open-set) ret eşiğini döndürür."""
+        cleanSpecies = speciesName.strip().lower()
+        speciesConfig = self.speciesThresholds.get(cleanSpecies, {})
+        return float(
+            speciesConfig.get("unknown_threshold", DEFAULT_OPEN_SET_REJECTION_THRESHOLD)
+        )
 
     @staticmethod
     def CalculateChiSquareDistance(
@@ -270,6 +334,8 @@ class MatchingEngine:
         candidateRecords = self.databaseManager.GetRecordsBySpecies(speciesName)
         if not candidateRecords:
             loggerInstance.warning(f"'{speciesName}' için veritabanında kayıtlı aday bulunamadı.")
+            if minConfidenceThreshold is not None:
+                return [(UNKNOWN_ANIMAL_LABEL, 0.0)]
             return []
 
         try:
@@ -291,7 +357,13 @@ class MatchingEngine:
                 )
 
             # Açık-küme (Open-Set) Rejection denetimi (FR-08)
-            if minConfidenceThreshold is not None and matchedCandidates:
+            if minConfidenceThreshold is not None:
+                if not matchedCandidates:
+                    loggerInstance.info(
+                        f"Aday bulunamadı. '{UNKNOWN_ANIMAL_LABEL}' olarak reddedildi."
+                    )
+                    return [(UNKNOWN_ANIMAL_LABEL, 0.0)]
+
                 topCandidateId, topCandidateScore = matchedCandidates[0]
                 if topCandidateScore < minConfidenceThreshold:
                     loggerInstance.info(
@@ -333,18 +405,16 @@ class MatchingEngine:
             raise ValueError(f"Geçersiz tür: '{speciesName}'.")
 
         thresholdValue = (
-            DEFAULT_VERIFICATION_THRESHOLD
+            self.GetDefaultThreshold(speciesName)
             if verificationThreshold is None
             else verificationThreshold
         )
 
-        # Yalnızca iddia edilen hayvana ait şablon kayıtlarını çek
-        allSpeciesRecords = self.databaseManager.GetRecordsBySpecies(speciesName)
-        targetAnimalRecords = [
-            recordItem
-            for recordItem in allSpeciesRecords
-            if recordItem[0] == claimedAnimalId
-        ]
+        # Doğrudan iddia edilen hayvana ait şablon kayıtlarını çek (çoklu kare / multi-shot uyumlu)
+        targetAnimalRecords = self.databaseManager.GetRecordsByAnimalId(
+            animalId=claimedAnimalId,
+            speciesName=speciesName,
+        )
 
         if not targetAnimalRecords:
             loggerInstance.warning(
@@ -378,6 +448,127 @@ class MatchingEngine:
             f"Eşik={thresholdValue:.4f} -> {'KABUL' if isAccepted else 'RET'}"
         )
         return isAccepted, bestConfidenceScore
+
+    def MatchHybrid(
+        self,
+        queryFeatures: Dict[str, np.ndarray],
+        candidateHybridRecords: List[Tuple[str, np.ndarray, Dict[str, object], Dict[str, np.ndarray]]],
+        speciesName: str,
+        topK: int = 1,
+    ) -> List[Tuple[str, float]]:
+        """ORB_ROI ve SIFT_ROI/SIFT_FULL skorlarini kalibre edilmis agirliklarla fuzyonlar."""
+        if not queryFeatures or not candidateHybridRecords:
+            return []
+
+        weights = self.GetHybridWeights(speciesName)
+        componentScoresByAnimal: Dict[str, Dict[str, float]] = {}
+
+        orbQuery = queryFeatures.get("orb_roi")
+        if "orb_roi" in weights and orbQuery is not None and orbQuery.size > 0:
+            orbGallery = [
+                (animalId, orbArr, metaDict)
+                for animalId, orbArr, metaDict, _ in candidateHybridRecords
+                if orbArr is not None and orbArr.size > 0
+            ]
+            for animalId, scoreVal in self.MatchDescriptors(orbQuery, orbGallery, topK=max(len(orbGallery), 1)):
+                componentScoresByAnimal.setdefault(animalId, {})["orb_roi"] = float(scoreVal)
+
+        for auxKey in ("sift_roi", "sift_full"):
+            auxQuery = queryFeatures.get(auxKey)
+            if auxKey not in weights or auxQuery is None or auxQuery.size == 0:
+                continue
+            auxGallery = [
+                (animalId, auxDict[auxKey], metaDict)
+                for animalId, _, metaDict, auxDict in candidateHybridRecords
+                if auxKey in auxDict and auxDict[auxKey] is not None and auxDict[auxKey].size > 0
+            ]
+            if not auxGallery:
+                continue
+            for animalId, scoreVal in self.MatchDescriptors(auxQuery, auxGallery, topK=max(len(auxGallery), 1)):
+                componentScoresByAnimal.setdefault(animalId, {})[auxKey] = float(scoreVal)
+
+        fusedScores: List[Tuple[str, float]] = []
+        for animalId, scoreMap in componentScoresByAnimal.items():
+            # Eski (yalnizca ORB iceren) kayitlarla geriye uyumluluk icin mevcut agirliklarla normalize et
+            availableWeight = sum(weights[key] for key in scoreMap if key in weights)
+            if availableWeight <= 0.0:
+                continue
+            weightedSum = sum(weights[key] * scoreMap[key] for key in scoreMap if key in weights)
+            fusedScores.append((animalId, float(weightedSum / availableWeight)))
+
+        fusedScores.sort(key=lambda item: item[1], reverse=True)
+        return fusedScores[:topK]
+
+    def IdentifyHybrid(
+        self,
+        queryFeatures: Dict[str, np.ndarray],
+        speciesName: str,
+        topK: int = 1,
+        minConfidenceThreshold: Optional[float] = None,
+    ) -> List[Tuple[str, float]]:
+        """Klasik hibrit (ORB + SIFT + RANSAC) 1:N tanima ve acik-kume ret."""
+        if not ValidateSpecies(speciesName):
+            raise ValueError(f"Geçersiz tür: '{speciesName}'. Desteklenenler: {VALID_SPECIES}")
+
+        candidateRecords = self.databaseManager.GetHybridRecordsBySpecies(speciesName)
+        if not candidateRecords:
+            loggerInstance.warning(f"'{speciesName}' için veritabanında kayıtlı aday bulunamadı.")
+            return [(UNKNOWN_ANIMAL_LABEL, 0.0)] if minConfidenceThreshold is not None else []
+
+        matchedCandidates = self.MatchHybrid(
+            queryFeatures=queryFeatures,
+            candidateHybridRecords=candidateRecords,
+            speciesName=speciesName,
+            topK=topK,
+        )
+        if minConfidenceThreshold is not None:
+            if not matchedCandidates:
+                return [(UNKNOWN_ANIMAL_LABEL, 0.0)]
+            topId, topScore = matchedCandidates[0]
+            if topScore < minConfidenceThreshold:
+                loggerInstance.info(
+                    f"Hibrit aday skoru ({topScore:.3f}) eşiğin ({minConfidenceThreshold:.3f}) altında. "
+                    f"'{UNKNOWN_ANIMAL_LABEL}' olarak reddedildi."
+                )
+                return [(UNKNOWN_ANIMAL_LABEL, topScore)]
+        return matchedCandidates
+
+    def VerifyHybrid(
+        self,
+        queryFeatures: Dict[str, np.ndarray],
+        claimedAnimalId: str,
+        speciesName: str,
+        verificationThreshold: Optional[float] = None,
+    ) -> Tuple[bool, float]:
+        """Klasik hibrit (ORB + SIFT + RANSAC) 1:1 kimlik dogrulama."""
+        if not ValidateSpecies(speciesName):
+            raise ValueError(f"Geçersiz tür: '{speciesName}'.")
+
+        thresholdValue = (
+            self.GetHybridDefaultThreshold(speciesName)
+            if verificationThreshold is None
+            else verificationThreshold
+        )
+        targetRecords = self.databaseManager.GetHybridRecordsByAnimalId(
+            animalId=claimedAnimalId,
+            speciesName=speciesName,
+        )
+        if not targetRecords:
+            return False, 0.0
+
+        matched = self.MatchHybrid(
+            queryFeatures=queryFeatures,
+            candidateHybridRecords=targetRecords,
+            speciesName=speciesName,
+            topK=1,
+        )
+        bestScore = float(matched[0][1]) if matched else 0.0
+        isAccepted = bestScore >= thresholdValue
+        loggerInstance.info(
+            f"Hibrit 1:1 doğrulama ({claimedAnimalId}): Skor={bestScore:.4f}, "
+            f"Eşik={thresholdValue:.4f} -> {'KABUL' if isAccepted else 'RET'}"
+        )
+        return isAccepted, bestScore
 
 
 # Standart sözleşme için varsayılan motor örneği (AGENTS.md ve ARCHITECTURE.md)

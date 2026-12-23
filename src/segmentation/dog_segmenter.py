@@ -1,4 +1,4 @@
-from typing import Final, Tuple
+from typing import Final, Optional, Tuple
 import cv2
 import numpy as np
 
@@ -78,14 +78,16 @@ class DogMuzzleSegmenter:
             squareSideLength,
         )
 
-    def SegmentMuzzle(self, inputImage: np.ndarray) -> np.ndarray:
-        """Köpek yüz görüntüsünden burun bölgesini tespit edip $300 \times 300$ ROI döndürür.
+    def SegmentMuzzleWithStatus(
+        self, inputImage: np.ndarray
+    ) -> Tuple[np.ndarray, bool, Optional[str]]:
+        """Köpek yüz görüntüsünden burun bölgesini tespit edip başarı durumunu ve $300 \times 300$ ROI döndürür.
 
         Args:
             inputImage: Ham veya ön işlenmiş görüntü (BGR veya Gri).
 
         Returns:
-            np.ndarray: (300, 300) normalize burun ROI matrisi.
+            Tuple[np.ndarray, bool, Optional[str]]: (roiMatrisi, basariliMi, hataNedeni).
         """
         if inputImage is None or inputImage.size == 0:
             raise ValueError("Girdi görüntüsü boş veya geçersiz.")
@@ -145,15 +147,16 @@ class DogMuzzleSegmenter:
                         squareSideLength, int(min(imageWidth, imageHeight) * 0.35)
                     )
 
-                    return self.CropSquareRegion(
+                    roi = self.CropSquareRegion(
                         grayImage,
                         centerCoordinateX,
                         centerCoordinateY,
                         squareSideLength,
                     )
+                    return roi, True, None
 
             loggerInstance.debug("Köpek burun konturu bulunamadı; oransal alt-orta kırpma uygulanıyor.")
-            return self.FallbackProportionalCrop(grayImage)
+            return self.FallbackProportionalCrop(grayImage), False, "Köpek burun bölgesi (rhinarium) konturu tespit edilemedi."
 
         except Exception as segmentationException:
             loggerInstance.error(f"Köpek segmentasyon hatası: {segmentationException}")
@@ -161,4 +164,9 @@ class DogMuzzleSegmenter:
                 grayFallback = cv2.cvtColor(inputImage, cv2.COLOR_BGR2GRAY)
             else:
                 grayFallback = inputImage
-            return self.FallbackProportionalCrop(grayFallback)
+            return self.FallbackProportionalCrop(grayFallback), False, str(segmentationException)
+
+    def SegmentMuzzle(self, inputImage: np.ndarray) -> np.ndarray:
+        """Köpek yüz görüntüsünden burun bölgesini tespit edip $300 \times 300$ ROI döndürür."""
+        roi, _, _ = self.SegmentMuzzleWithStatus(inputImage)
+        return roi

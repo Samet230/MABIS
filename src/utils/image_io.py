@@ -47,6 +47,34 @@ def ReadImage(
         return None
 
 
+def ReadImageFromBytes(
+    imageBytes: bytes,
+    asGrayscale: bool = False,
+) -> Optional[np.ndarray]:
+    """Bayt dizisinden görüntüyü çözer ve numpy matrisine dönüştürür.
+
+    Args:
+        imageBytes: Görüntü ikili baytları.
+        asGrayscale: True ise doğrudan gri seviye olarak okur.
+
+    Returns:
+        Optional[np.ndarray]: Başarılı ise görüntü matrisi, aksi halde None.
+    """
+    if not imageBytes:
+        return None
+    try:
+        byteArray = np.frombuffer(imageBytes, dtype=np.uint8)
+        readFlag = cv2.IMREAD_GRAYSCALE if asGrayscale else cv2.IMREAD_COLOR
+        decodedImage = cv2.imdecode(byteArray, readFlag)
+        if decodedImage is None or decodedImage.size == 0:
+            return None
+        return decodedImage
+    except Exception as decodeException:
+        loggerInstance.error(f"Bayt dizisi çözme hatası: {decodeException}")
+        return None
+
+
+
 def SaveImage(
     outputPath: Union[str, Path],
     imageArray: np.ndarray,
