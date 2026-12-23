@@ -78,6 +78,7 @@ docs/HESAP_BILGILERI.md
 # Results & Runtime Logs
 /results/
 /logs/
+/YMH463_Teslim/
 *.log
 .ipynb_checkpoints/
 

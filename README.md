@@ -21,16 +21,26 @@
 
 ---
 
-## 📊 Veri Setleri (Toplam `29.152` Doğrulanmış Gerçek Görüntü)
+## 📊 Veri Setleri ve İndirme Bağlantıları (Toplam `29.152` Doğrulanmış Gerçek Görüntü)
 
-> Ham veri setleri, yerel veritabanı ve `.env` dosyaları güvenlik ve boyut kuralları gereği Git deposunda **tutulmaz** (`/data/`, `/results/`, `.env`).
+> **Önemli Not (YMH463 Teslimi):** Kullanılan tüm veri setleri internet üzerindeki açık/ücretsiz bilimsel kaynaklardan alınmıştır; bu nedenle kod arşivinde (`230541096_YMH463_Kodlar.zip`) ve Git deposunda **veri setlerinin kendisi yer almamaktadır** (`/data/`, `/results/` hariç tutulmuştur). Ayrı bir `VeriSeti.zip` dosyası yerine aşağıdaki orijinal indirme bağlantıları paylaşılmıştır. *(Yalnızca `tests/fixtures/` altında `pytest` regresyon doğrulaması için `6` küçük test karesi bulunur.)*
 
-| ID | Tür | Kaynak | Birey | Görüntü | Rol |
-| :-: | --- | --- | ---: | ---: | --- |
-| **D1** | Sığır | Zenodo Beef Cattle Muzzle | 268 | 4.923 | Ana kapalı-küme (E1) & açık-küme (E3) |
-| **D2** | Sığır | Pakistan Cattle Biometrics | 459 | 2.847 | Domain shift (E2), segmentasyon, kirlilik |
-| **D4** | Köpek | DogFaceNet (`224×224`) | 1.393 | 8.363 | Tür kapısı, hibrit test, tutarlılık v2 |
-| **D5** | Kedi | Cat Individual Images | 509 | 13.019 | Tür kapısı, hibrit test, tutarlılık v2 |
+| ID | Tür | Veri Seti Adı | Birey | Görüntü | Kullanım Rolü | Kaynak / İndirme Bağlantısı (URL) |
+| :-: | --- | --- | ---: | ---: | --- | --- |
+| **D1** | Sığır | **Beef Cattle Muzzle/Noseprint Database** *(Xiong, Li & Erickson, 2022)* | 268 | 4.923 | Ana geliştirme, kapalı-küme (`E1`), açık-küme (`E3`), hata analizi (`E4`), hibrit eşik ve sığır tutarlılık doğrulaması (`619,94 MB`, kırpılmış makro burun görüntüleri) | https://zenodo.org/record/6324361<br>DOI: `10.5281/zenodo.6324361` |
+| **D2** | Sığır | **Pakistan Cattle Biometrics — Cows Frontal Face Dataset** *(Ahmed, Frnda, Waqas & Khan, 2024)* | 459 *(280 ≥4 foto)* | 2.847 | Etki alanı kayması (`E2`), otomatik burun segmentasyonu (`120/120`), ıslak parlama analizi (`%67,1`) ve saman/çamur kirlilik madenciliği (`~12,98 GB` tam yüz) | https://zenodo.org/records/10535934<br>DOI: `10.5281/zenodo.8377921`<br>Makale: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10869238/ |
+| **D4** | Köpek | **DogFaceNet** *(Mougeot, Li & Jia, 2019)* | 1.393 *(1.205 ≥4 foto)* | 8.363 | 3 sınıflı tür kapısı, hibrit eşleştirme testi ve köpek tutarlılık v2 modeli (`72,16 MB`, hizalı `224×224` yüzler) | https://zenodo.org/record/12578449<br>Kod: https://github.com/GuillaumeMougeot/DogFaceNet |
+| **D5** | Kedi | **Cat Individual Images** *(derleyen: Tzu-Yuan Lin, CC BY 4.0)* | 509 geçerli *(ham: 518)* | 13.019 geçerli *(ham: 13.536)* | 3 sınıflı tür kapısı, kedi yüz tanıma, hibrit eşleştirme ve kedi tutarlılık v2 modeli (`860` bozuk/video/HEIC dosya ayıklandı) | Kaggle: *Cat Individual Images* (`timost1234/cat-individuals`)<br>Dizin: https://github.com/DariaKern/IndividualAnimalRe-IDDatasets |
+
+### Veri Seti Hazırlama ve Türetilmiş Küçük Kümeler
+- **Ham Veri Standardı:** İndirilen `D1/D2/D4` arşivleri [scripts/convert_dataset.py](scripts/convert_dataset.py) ile, `D5` kedi arşivi ise [scripts/convert_d5_cat_dataset.py](scripts/convert_d5_cat_dataset.py) ile `data/raw/<species>/<animal_id>/img_NNN.jpg` yapısına dönüştürülür; birey-ayrık `train/val/test` bölmeleri [scripts/make_splits.py](scripts/make_splits.py) ve [scripts/make_cat_d5_splits.py](scripts/make_cat_d5_splits.py) ile üretilir.
+- **Sığır Burun Kirliliği Kümesi (`390` görüntü):** Dışarıdan yeni veri indirilmeden yerel `D1+D2` arşivindeki `7.770` sığır görüntüsünden [scripts/mine_cattle_occlusion_candidates.py](scripts/mine_cattle_occlusion_candidates.py) ve [scripts/curate_verified_local_occlusion_set.py](scripts/curate_verified_local_occlusion_set.py) ile görsel doğrulamayla türetilmiştir (`124` kapanmış + `266` temiz).
+- **Bağımsız Saha Test Seti (`3×3×5 = 45` fotoğraf, sıfır örtüşme):**
+  - Sığır (`3` birey × `5`, `CC BY 4.0`): https://zenodo.org/records/7988559 (DOI: `10.5281/zenodo.7988559` — *Muzzle Cow New Dataset*)
+  - Köpek (`Commander`, `Sunny`, `Major`) & Kedi (`Larry`, `Palmerston`, `Gladstone`): açık lisanslı **Wikimedia Commons** (https://commons.wikimedia.org) kategorileri.
+- **Kapsam Dışı Tutulanlar:** *OpenCows2020* (https://data.bris.ac.uk/data/dataset/10m32xl88x2b61zlkkgz3fml17) ve *Cows2021* (https://arxiv.org/abs/2105.01938) üstten vücut/ten deseni verisi olduğundan; *PetFace* (https://arxiv.org/abs/2407.13555) ise ölçeği (`1M+` görüntü) nedeniyle bu çalışma kapsamı dışında bırakılmıştır.
+
+**Proje Bilgisi:** Öğrenci No: `230541096` • Ders: `YMH463`
 
 ---
 
