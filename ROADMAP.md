@@ -2,8 +2,7 @@
 
 **Proje:** ZooID (MABIS — Multi-species Animal Biometric Identification System)  
 **Odak:** Sığır burun deseni biyometrisi (Öncelikli), Köpek burun, Kedi yüz  
-**Mevcut Durum:** Klasik öznitelikler (LBP, GLCM, SIFT, ORB + RANSAC) ve uçtan uca kapalı-küme pipeline tamamlandı (%100 sentetik doğruluk, 30/30 test geçiyor).  
-**Yeni Hedef:** Ürün Seviyesi Gereksinimler Planı v0.2 doğrultusunda sistemi açık-küme (open-set), 1:1 doğrulama, kalite kapısı, tam yüz segmentasyonu, D1/D2 gerçek veri değerlendirmesi ve web arayüzü ile donatmak.
+**Güncel Durum (23 Aralık 2026 — v2.0):** Tüm ana fazlar (Kalite + 3 Sınıflı Tür Kapısı + PCA OOD, Parlama Bastırma, Büyükbaş Kirlilik Kapısı, Hibrit `ORB+SIFT+RANSAC`, Kayıt İçi Tutarlılık v2, `68` uç noktalı FastAPI arka ucu, `osmdroid` haritalı Android istemcisi, `281/281` test ve akademik makale/sunum) **tamamlandı**. Güncel özet için [README.md](README.md) ve [MABIS_DETAYLI_PROJE_ANLATIM_RAPORU.md](docs/MABIS_DETAYLI_PROJE_ANLATIM_RAPORU.md) dosyalarına bakın. *(Aşağıdaki liste ilk tasarım aşamasındaki tarihsel hafta planıdır.)*
 
 ---
 
