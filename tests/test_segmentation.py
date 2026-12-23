@@ -61,3 +61,31 @@ def test_segmentation_router_and_interface():
     # Geçersiz tür testi
     with pytest.raises(ValueError):
         segment_roi(sampleImage, "unsupported_species")
+
+
+def test_cat_segmenter_on_real_d5_image():
+    """Gerçek bir D5 kedi fotoğrafının doğru boyutta uint8 ROI ürettiğini doğrular."""
+    import json
+    from pathlib import Path
+
+    splitFile = Path("data/splits/species_classifier_split_seed_42.json")
+    if not splitFile.is_file():
+        pytest.skip("Tür sınıflandırıcı split dosyası bulunamadı.")
+
+    splitPayload = json.loads(splitFile.read_text(encoding="utf-8"))
+    catItems = splitPayload["test"].get("cat", [])
+    if not catItems:
+        pytest.skip("Test kümesinde gerçek kedi görseli yok.")
+
+    catPath = Path(catItems[0]["imagePath"])
+    if not catPath.is_file():
+        pytest.skip("Kedi test görseli diskte bulunamadı.")
+
+    catImg = cv2.imdecode(np.fromfile(str(catPath), dtype=np.uint8), cv2.IMREAD_COLOR)
+    assert catImg is not None
+
+    segmenter = CatFaceSegmenter()
+    croppedRoi = segmenter.SegmentFace(catImg)
+    assert croppedRoi is not None
+    assert croppedRoi.shape == (ROI_TARGET_HEIGHT, ROI_TARGET_WIDTH)
+    assert croppedRoi.dtype == np.uint8

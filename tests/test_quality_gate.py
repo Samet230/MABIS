@@ -71,3 +71,85 @@ def test_check_quality_contract_function():
     assert isinstance(reasonText, str)
     assert "blur_score" in metricsDict
     assert "mean_brightness" in metricsDict
+
+
+def test_quality_gate_rejects_real_dog_in_cattle_mode():
+    """QualityGate giriş kapısının büyükbaş modunda gerçek köpek burnunu reddettiğini doğrular."""
+    import json
+    from pathlib import Path
+
+    splitFile = Path("data/splits/species_classifier_split_seed_42.json")
+    if not splitFile.is_file():
+        pytest.skip("Tür sınıflandırıcı split dosyası bulunamadı.")
+
+    splitPayload = json.loads(splitFile.read_text(encoding="utf-8"))
+    dogPath = Path(splitPayload["test"]["dog"][0]["imagePath"])
+    cattlePath = Path(splitPayload["test"]["cattle"][0]["imagePath"])
+    if not dogPath.is_file() or not cattlePath.is_file():
+        pytest.skip("Test görüntüleri diskte bulunamadı.")
+
+    dogImg = cv2.imdecode(np.fromfile(str(dogPath), dtype=np.uint8), cv2.IMREAD_COLOR)
+    cattleImg = cv2.imdecode(np.fromfile(str(cattlePath), dtype=np.uint8), cv2.IMREAD_COLOR)
+
+    gateInstance = QualityGate()
+    dogAsCattleResult = gateInstance.AssessQuality(dogImg, speciesName="cattle")
+    assert dogAsCattleResult.isPassed is False
+    assert any("köpek" in reason.lower() for reason in dogAsCattleResult.rejectionReasons)
+
+    cattleAsDogResult = gateInstance.AssessQuality(cattleImg, speciesName="dog")
+    assert cattleAsDogResult.isPassed is False
+    assert any("büyükbaş" in reason.lower() for reason in cattleAsDogResult.rejectionReasons)
+
+    catItems = splitPayload["test"].get("cat", [])
+    if catItems:
+        gateNoSpecies = QualityGate(enableSpeciesValidation=False)
+        selectedCatImg = None
+        for catItem in catItems[:25]:
+            catPath = Path(catItem["imagePath"])
+            if not catPath.is_file():
+                continue
+            candidateCatImg = cv2.imdecode(np.fromfile(str(catPath), dtype=np.uint8), cv2.IMREAD_COLOR)
+            if candidateCatImg is None:
+                continue
+            if (
+                gateNoSpecies.AssessQuality(candidateCatImg, speciesName="cat").isPassed
+                and gateNoSpecies.AssessQuality(candidateCatImg, speciesName="dog").isPassed
+                and gateNoSpecies.AssessQuality(candidateCatImg, speciesName="cattle").isPassed
+            ):
+                selectedCatImg = candidateCatImg
+                break
+        assert selectedCatImg is not None, "Ön kalite kapısını geçen D5 test kedisi bulunamadı."
+        catAsCatResult = gateInstance.AssessQuality(selectedCatImg, speciesName="cat")
+        assert catAsCatResult.isPassed is True
+        catAsDogResult = gateInstance.AssessQuality(selectedCatImg, speciesName="dog")
+        assert catAsDogResult.isPassed is False
+        assert any("kedi" in reason.lower() for reason in catAsDogResult.rejectionReasons)
+        catAsCattleResult = gateInstance.AssessQuality(selectedCatImg, speciesName="cattle")
+        assert catAsCattleResult.isPassed is False
+        assert any("kedi" in reason.lower() for reason in catAsCattleResult.rejectionReasons)
+
+
+def test_quality_gate_rejects_inanimate_object_without_false_cattle_claim():
+    """Köpek veya kedi modunda cansız nesne çekildiğinde büyükbaş burnu iddia edilmeden reddedilir."""
+    mugImage = np.full((360, 480, 3), 165, dtype=np.uint8)
+    cv2.rectangle(mugImage, (160, 100), (320, 290), (40, 90, 190), -1)
+    cv2.ellipse(mugImage, (240, 100), (80, 20), 0, 0, 360, (25, 55, 130), -1)
+    rng = np.random.default_rng(29)
+    noisyMug = np.clip(
+        mugImage.astype(np.int16) + rng.integers(-6, 7, size=mugImage.shape),
+        0,
+        255,
+    ).astype(np.uint8)
+
+    gateInstance = QualityGate()
+    dogModeResult = gateInstance.AssessQuality(noisyMug, speciesName="dog")
+    assert dogModeResult.isPassed is False
+    joinedDogReasons = " ".join(dogModeResult.rejectionReasons).lower()
+    assert "büyükbaş" not in joinedDogReasons
+    assert "sığır" not in joinedDogReasons
+
+    catModeResult = gateInstance.AssessQuality(noisyMug, speciesName="cat")
+    assert catModeResult.isPassed is False
+    joinedCatReasons = " ".join(catModeResult.rejectionReasons).lower()
+    assert "büyükbaş" not in joinedCatReasons
+    assert "köpek" not in joinedCatReasons

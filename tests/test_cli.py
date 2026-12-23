@@ -31,6 +31,20 @@ def test_cli_parser_help():
     assert splitArgs.command == "split"
     assert splitArgs.seed == 100
 
+    # delete argümanları (FR-10)
+    delArgs = parser.parse_args(["delete", "--id", "cow_01", "--species", "cattle", "--operator", "admin"])
+    assert delArgs.command == "delete"
+    assert delArgs.id == "cow_01"
+    assert delArgs.species == "cattle"
+    assert delArgs.operator == "admin"
+
+    # audit argümanları (FR-10)
+    auditArgs = parser.parse_args(["audit", "--id", "cow_01", "--action", "DELETE", "--limit", "50"])
+    assert auditArgs.command == "audit"
+    assert auditArgs.id == "cow_01"
+    assert auditArgs.action == "DELETE"
+    assert auditArgs.limit == 50
+
 
 def test_cli_execution_help_screen():
     """main.py dosyasının --help ile başarıyla çalıştığını test eder."""
@@ -41,3 +55,5 @@ def test_cli_execution_help_screen():
     )
     assert result.returncode == 0
     assert "ZooID" in result.stdout
+    assert "delete" in result.stdout
+    assert "audit" in result.stdout

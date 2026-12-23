@@ -23,7 +23,13 @@ def webTestClient():
 
 
 def CreateTestDummyJpg(width: int = 240, height: int = 240) -> io.BytesIO:
-    """Sentetik test görseli üretir."""
+    """Tür doğrulama kapısından geçen gerçek test sığır burun görselini bayt akışı olarak yükler."""
+    from pathlib import Path
+
+    realSamplePath = Path("results/phone_test_animals/02_Sigir_YeniKayit_Aday/sigir_yeni_1.jpg")
+    if realSamplePath.is_file():
+        return io.BytesIO(realSamplePath.read_bytes())
+
     syntheticImage = np.random.randint(70, 210, (height, width, 3), dtype=np.uint8)
     cv2.circle(syntheticImage, (width // 2, height // 2), 35, (255, 255, 255), thickness=-1)
     encodeSuccess, bufferArray = cv2.imencode(".jpg", syntheticImage)

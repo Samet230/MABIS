@@ -93,3 +93,63 @@ def test_open_set_rejection(mockDatabaseManager):
     assert len(results) == 1
     assert results[0][0] == UNKNOWN_ANIMAL_LABEL
     assert results[0][1] < 0.50
+
+
+def test_verification_multi_shot_template_matching(mockDatabaseManager):
+    """Çoklu kareyle kaydedilmiş bir bireyin herhangi bir karesiyle eşleştiğinde doğrulamanın kabul edildiği test edilir."""
+    engine = MatchingEngine(databaseManager=mockDatabaseManager)
+
+    # 3 kareli yeni bir hayvan kaydet
+    shot1 = np.array([0.2, 0.4, 0.6, 0.8], dtype=np.float32)
+    shot2 = np.array([0.25, 0.45, 0.65, 0.85], dtype=np.float32)
+    shot3 = np.array([0.3, 0.5, 0.7, 0.9], dtype=np.float32)
+
+    mockDatabaseManager.RegisterAnimal("multi_cow_01", "cattle", shot1)
+    mockDatabaseManager.RegisterAnimal("multi_cow_01", "cattle", shot2)
+    mockDatabaseManager.RegisterAnimal("multi_cow_01", "cattle", shot3)
+
+    # Özellikle shot3'e çok yakın bir sorgu
+    queryLikeShot3 = np.array([0.302, 0.498, 0.701, 0.899], dtype=np.float32)
+
+    isAccepted, score = engine.Verify(
+        featureVector=queryLikeShot3,
+        claimedAnimalId="multi_cow_01",
+        speciesName="cattle",
+        verificationThreshold=0.85,
+    )
+
+    assert isAccepted is True
+    assert score > 0.85
+
+
+def test_api_fastapi_verify_endpoint():
+    """FastAPI POST /verify uç noktasının doğrulama yanıt sözleşmesini test eder."""
+    import cv2
+    from fastapi.testclient import TestClient
+    from api.main import app
+
+    client = TestClient(app)
+
+    # Sentetik bir görsel hazırla
+    syntheticImage = np.full((320, 320, 3), 120, dtype=np.uint8)
+    for coord in range(40, 280, 20):
+        cv2.circle(syntheticImage, (coord, coord), 15, (255, 255, 255), -1)
+
+    encodeSuccess, bufferArray = cv2.imencode(".jpg", syntheticImage)
+    assert encodeSuccess is True
+
+    # Veritabanında olmayan bir ID ile doğrulama isteği gönder
+    response = client.post(
+        "/verify",
+        data={"animal_id": "nonexistent_cow_9999", "species": "cattle"},
+        files={"image": ("test_verify.jpg", bufferArray.tobytes(), "image/jpeg")},
+    )
+
+    assert response.status_code == 200
+    responseData = response.json()
+    assert "same" in responseData
+    assert "score" in responseData
+    assert responseData["same"] is False
+    assert responseData["score"] == 0.0
+    assert responseData["animalId"] == "nonexistent_cow_9999"
+    assert responseData["species"] == "cattle"

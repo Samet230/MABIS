@@ -12,50 +12,61 @@ from src.preprocessing.preprocessor import preprocess
 from src.segmentation.router import segment_roi
 
 
-def GenerateSpeciesSampleImage(speciesName: str, patternSeed: int, isQuery: bool = False) -> np.ndarray:
-    """Belirli bir türe ve desene göre sentetik test görüntüsü üretir."""
-    imageMatrix = np.full((350, 350, 3), 150, dtype=np.uint8)
+REAL_MULTI_SPECIES_PAIRS = [
+    (
+        "cattle",
+        [
+            (
+                "cow_1",
+                Path("results/phone_test_animals/01_Sigir_Kayitli_TR_TEST_SIGIR_01/sigir_01_sorgu_1.jpg"),
+                Path("results/phone_test_animals/01_Sigir_Kayitli_TR_TEST_SIGIR_01/sigir_01_sorgu_2.jpg"),
+            ),
+            (
+                "cow_2",
+                Path("results/phone_test_animals/02_Sigir_YeniKayit_Aday/sigir_yeni_1.jpg"),
+                Path("results/phone_test_animals/02_Sigir_YeniKayit_Aday/sigir_yeni_2.jpg"),
+            ),
+        ],
+    ),
+    (
+        "dog",
+        [
+            (
+                "dog_1",
+                Path("results/phone_test_animals/03_Kopek_Kayitli_DOG_TEST_01/kopek_01_sorgu_1.jpg"),
+                Path("results/phone_test_animals/03_Kopek_Kayitli_DOG_TEST_01/kopek_01_sorgu_2.jpg"),
+            ),
+            (
+                "dog_2",
+                Path("results/phone_test_animals/04_Kopek_YeniKayit_Aday/kopek_yeni_1.jpg"),
+                Path("results/phone_test_animals/04_Kopek_YeniKayit_Aday/kopek_yeni_2.jpg"),
+            ),
+        ],
+    ),
+    (
+        "cat",
+        [
+            (
+                "cat_1",
+                Path("results/phone_test_animals/05_Kedi_Kayitli_CAT_TEST_01/kedi_larry_sorgu_1.jpg"),
+                Path("results/phone_test_animals/05_Kedi_Kayitli_CAT_TEST_01/kedi_larry_sorgu_2.jpg"),
+            ),
+            (
+                "cat_2",
+                Path("results/phone_test_animals/06_Kedi_YeniKayit_Aday/kedi_palmerston_1.jpg"),
+                Path("results/phone_test_animals/06_Kedi_YeniKayit_Aday/kedi_palmerston_2.jpg"),
+            ),
+        ],
+    ),
+]
 
-    if speciesName == "cattle":
-        # Sığır burun deseni
-        cv2.ellipse(imageMatrix, (175, 175), (100, 70), 0, 0, 360, (60, 60, 60), -1)
-        # Desene göre çizgiler
-        lineStep = 12 + (patternSeed % 3) * 4
-        for coordY in range(125, 225, lineStep):
-            cv2.line(imageMatrix, (100, coordY), (250, coordY), (20, 20, 20), 2)
-        cv2.circle(imageMatrix, (135, 175), 14, (20, 20, 20), -1)
-        cv2.circle(imageMatrix, (215, 175), 14, (20, 20, 20), -1)
 
-    elif speciesName == "dog":
-        # Köpek yüzü ve alt-orta burun lekesi
-        cv2.circle(imageMatrix, (175, 175), 120, (110, 110, 110), -1)
-        # Burun lekesi (y=215, x=175)
-        cv2.ellipse(imageMatrix, (175, 215), (45, 30), 0, 0, 360, (30, 30, 30), -1)
-        # Desene göre iç doku
-        for coordX in range(145, 205, 10 + (patternSeed % 2) * 5):
-            cv2.line(imageMatrix, (coordX, 200), (coordX, 230), (10, 10, 10), 2)
-
-    elif speciesName == "cat":
-        # Kedi yüzü ve kulaklar
-        cv2.circle(imageMatrix, (175, 175), 100, (130, 130, 130), -1)
-        # Kulak üçgenleri
-        triangleLeft = np.array([[100, 110], [130, 40], [150, 100]])
-        triangleRight = np.array([[200, 100], [220, 40], [250, 110]])
-        cv2.fillPoly(imageMatrix, [triangleLeft, triangleRight], (100, 100, 100))
-        # Gözler ve bıyık çizgileri
-        cv2.circle(imageMatrix, (140, 150), 12, (20, 20, 20), -1)
-        cv2.circle(imageMatrix, (210, 150), 12, (20, 20, 20), -1)
-        whiskerStep = 8 + (patternSeed % 3) * 3
-        for offset in range(-15, 20, whiskerStep):
-            cv2.line(imageMatrix, (80, 185 + offset), (150, 185 + offset), (40, 40, 40), 2)
-            cv2.line(imageMatrix, (200, 185 + offset), (270, 185 + offset), (40, 40, 40), 2)
-
-    if isQuery:
-        blurred = cv2.GaussianBlur(imageMatrix, (3, 3), 0.5)
-        adjusted = np.clip(blurred.astype(np.int16) + 6, 0, 255)
-        return adjusted.astype(np.uint8)
-
-    return imageMatrix
+def LoadTestImage(imagePath: Path) -> np.ndarray:
+    """Test görüntüsünü Türkçe karakter güvenli şekilde BGR matris olarak yükler."""
+    assert imagePath.is_file(), f"Test görüntüsü bulunamadı: {imagePath}"
+    decodedImage = cv2.imdecode(np.fromfile(str(imagePath), dtype=np.uint8), cv2.IMREAD_COLOR)
+    assert decodedImage is not None, f"Test görüntüsü çözülemedi: {imagePath}"
+    return decodedImage
 
 
 def test_multi_species_pipeline_integration():
@@ -65,16 +76,10 @@ def test_multi_species_pipeline_integration():
         dbManager = DatabaseManager(databasePath=testDbPath)
         matcher = MatchingEngine(databaseManager=dbManager, metric="chi_square")
 
-        speciesDefinitions = [
-            ("cattle", ["cow_1", "cow_2"]),
-            ("dog", ["dog_1", "dog_2"]),
-            ("cat", ["cat_1", "cat_2"]),
-        ]
-
-        # 1. Tüm türlerin galeri kayıtlarını veritabanına ekle
-        for speciesName, animalIdList in speciesDefinitions:
-            for seedIdx, animalId in enumerate(animalIdList, start=1):
-                rawImage = GenerateSpeciesSampleImage(speciesName, seedIdx, isQuery=False)
+        # 1. Tüm türlerin gerçek galeri kayıtlarını veritabanına ekle
+        for speciesName, animalEntries in REAL_MULTI_SPECIES_PAIRS:
+            for animalId, galleryPath, _ in animalEntries:
+                rawImage = LoadTestImage(galleryPath)
                 preprocessed = preprocess(rawImage)
                 roi = segment_roi(preprocessed, speciesName)
                 features = extract_features(roi, method="lbp_glcm")
@@ -90,13 +95,13 @@ def test_multi_species_pipeline_integration():
         assert dbManager.CountRecords("dog") == 2
         assert dbManager.CountRecords("cat") == 2
 
-        # 2. Her türü kendi sorgu görüntüleriyle doğrula
+        # 2. Her türü kendi gerçek sorgu görüntüleriyle doğrula
         allPredictions = []
         allGroundTruth = []
 
-        for speciesName, animalIdList in speciesDefinitions:
-            for seedIdx, expectedAnimalId in enumerate(animalIdList, start=1):
-                rawQuery = GenerateSpeciesSampleImage(speciesName, seedIdx, isQuery=True)
+        for speciesName, animalEntries in REAL_MULTI_SPECIES_PAIRS:
+            for expectedAnimalId, _, queryPath in animalEntries:
+                rawQuery = LoadTestImage(queryPath)
                 preprocessed = preprocess(rawQuery)
                 roi = segment_roi(preprocessed, speciesName)
                 queryFeatures = extract_features(roi, method="lbp_glcm")
