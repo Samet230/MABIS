@@ -1,0 +1,48 @@
+# configs/thresholds.yaml
+# Biyometrik Karar Eşikleri (Validation setiyle kalibre edilir)
+# Karar Etiketleri: "match" (Eşleşti) | "uncertain" (Belirsiz) | "unknown" (Kayıtsız)
+
+version: "1.0.0"
+
+thresholds:
+  cattle:
+    match_threshold: 0.24          # Validation kalibrasyonlu ORB eşleşme eşiği (FAR <= %1)
+    uncertain_threshold: 0.15      # 0.15 <= Skor < 0.24 ise "uncertain"
+    unknown_threshold: 0.15        # Skor < 0.15 ise "unknown" (Kayıtsız / Impostor max 0.129)
+  dog:
+    match_threshold: 0.18          # Validation kalibrasyonlu ORB köpek eşleşme eşiği
+    uncertain_threshold: 0.09
+    unknown_threshold: 0.09        # Validation impostor max (0.035) ve çapraz-tür max (0.0886) üzeri
+  cat:
+    match_threshold: 0.2533        # Validation kalibrasyonlu D5 kedi ORB eşleşme eşiği
+    uncertain_threshold: 0.1533    # 0.1533 <= Skor < 0.2533 ise "uncertain"
+    unknown_threshold: 0.1533      # Validation impostor max (0.1483) ve çapraz-tür max (0.0405) üzeri
+
+# Klasik Hibrit Eşleştirici (Varyant A: ORB + SIFT + RANSAC)
+# Tüm ağırlık ve eşikler yalnızca validation kümesinde seçilmiştir (results/hybrid_matcher_calibration.json)
+hybrid:
+  cattle:
+    weights:
+      orb_roi: 0.40
+      sift_full: 0.60
+    match_threshold: 0.1010
+    uncertain_threshold: 0.0410
+    unknown_threshold: 0.0410
+  dog:
+    weights:
+      orb_roi: 0.40
+      sift_full: 0.60
+    match_threshold: 0.0887
+    uncertain_threshold: 0.0287
+    unknown_threshold: 0.0287
+  cat:
+    weights:
+      orb_roi: 0.30
+      sift_roi: 0.30
+      sift_full: 0.40
+    match_threshold: 0.0942
+    uncertain_threshold: 0.0342
+    unknown_threshold: 0.0342
+
+target_far: 0.01                   # %1 Hedef False Acceptance Rate (Validation kalibrasyonu için)
+min_enrollment_frames: 5           # Kayıt için gereken kaliteli kare sayısı (N >= 5)

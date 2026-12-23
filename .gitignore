@@ -5,7 +5,7 @@
 # Python Virtual Environments
 .venv/
 venv/
-env/
+/env/
 ENV/
 
 # Python Bytecode & Build Artifacts
@@ -14,9 +14,17 @@ __pycache__/
 *$py.class
 *.so
 .pytest_cache/
-build/
-dist/
+/build/
+/dist/
 *.egg-info/
+
+# Android Build Artifacts
+.gradle/
+**/build/
+local.properties
+*.apk
+*.aab
+*.dex
 
 # IDE & Operating System Artifacts
 .vscode/
@@ -31,9 +39,10 @@ desktop.ini
 .env
 *.key
 *.pem
+docs/HESAP_BILGILERI.md
 
-# Data & Datasets (Kesinlikle hariç tutulan veri ve veritabanı dosyaları)
-data/
+# Data & Datasets (Yalnızca kök /data/ dizini hariç tutulur; src/data ve mobile/.../data izlenir)
+/data/
 *.db
 *.sqlite
 *.sqlite3
@@ -67,7 +76,13 @@ data/
 *.ico
 
 # Results & Runtime Logs
-results/
-logs/
+/results/
+/logs/
 *.log
 .ipynb_checkpoints/
+
+# Uygulama arayüz varlıkları ve küçük regresyon test fikstürleri (Git'te tutulmalı)
+!mobile/app/src/main/res/drawable/*.png
+!mobile/app/src/main/res/drawable/*.jpg
+!tests/fixtures/**/*.jpg
+!tests/fixtures/**/*.png

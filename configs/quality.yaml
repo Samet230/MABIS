@@ -1,0 +1,52 @@
+# configs/quality.yaml
+# Kalite Kapısı Eşikleri (Tek Doğruluk Kaynağı — Python ve Android bu değerleri paylaşır)
+
+blur:
+  laplacian_var_min: 45.0          # Laplacian varyans taban değeri (altı bulanık sayılır)
+  recommended_min: 70.0
+
+brightness:
+  min_mean_intensity: 40.0         # Altı karanlık / yetersiz ışık
+  max_mean_intensity: 220.0        # Üstü aşırı parlak / patlamış pozlama
+
+resolution:
+  min_width: 160
+  min_height: 160
+  min_roi_area: 25600              # En az 160x160 piksel ROI alanı
+
+framing:
+  min_roi_coverage_ratio: 0.25     # ROI kadrajın en az %25'ini kaplamalı
+  max_roi_coverage_ratio: 0.95     # Kenarlara taşmamalı
+
+cattle_occlusion:
+  enabled: true
+  # Saman / kuru yem tespiti (HSV sarı-altın maske + Hough doğrusal sap yoğunluğu)
+  # Not: Kahverengi/sarı tüylü temiz sığırları yanlış reddetmemek için tek başına renge bakılmaz.
+  straw_hue_min: 12
+  straw_hue_max: 38
+  straw_sat_min: 55
+  straw_val_min: 90
+  straw_color_ratio_max: 0.16
+  straw_line_density_min: 0.025
+  extreme_straw_ratio_max: 0.90
+  # Çamur / ıslak toprak tespiti (CIE Lab koyu kahverengi birleşik leke + doku kaybı)
+  mud_lightness_max: 118
+  mud_a_min: 124
+  mud_a_max: 152
+  mud_b_min: 132
+  mud_b_max: 175
+  mud_color_ratio_max: 0.42
+  mud_patch_ratio_max: 0.38
+  low_texture_block_var_max: 9.0
+  low_texture_ratio_min: 0.72
+  extreme_mud_patch_ratio_max: 0.96
+
+messages:
+  blur_rejected: "Görüntü bulanık. Lütfen kamerayı sabit tutun ve odağı bekleyin."
+  dark_rejected: "Işık yetersiz. Lütfen daha aydınlık bir ortamda çekim yapın."
+  overexposed_rejected: "Aşırı parlak pozlama. Işık yansımasını önleyin."
+  low_res_rejected: "Çözünürlük yetersiz. Hayvana biraz daha yaklaşın."
+  framing_rejected: "Burun deseni kılavuz çizgilerinin dışına taşıyor."
+  occluded_rejected: "Büyükbaş burun yüzeyi saman, yem veya çamurla kaplı görünüyor. Lütfen burnu temizleyip net ve engelsiz bir fotoğraf çekin."
+  straw_rejected: "Büyükbaş burun yüzeyinde saman veya yem artığı tespit edildi. Lütfen burnu temizleyip tekrar çekim yapın."
+  mud_rejected: "Büyükbaş burun yüzeyinde yoğun çamur veya leke tespit edildi. Lütfen burnu temizleyip tekrar çekim yapın."

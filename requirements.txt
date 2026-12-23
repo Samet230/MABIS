@@ -1,14 +1,31 @@
-# ZooID (MABIS) - Multi-species Animal Biometric Identification System
-# Requirements (strictly classical image processing libraries as per AGENTS.md)
+# ZooID (MABIS) - Sığır Odaklı Biyometrik Kimlik Sistemi
+# Requirements (Python çekirdek + FastAPI arka uç)
 
+# Görüntü İşleme ve Bilgisayarlı Görü (Varyant A: Saf Klasik)
 opencv-python>=4.8.0,<5.0
 scikit-image>=0.22.0
 scikit-learn>=1.4.0
 numpy>=1.26.0
 scipy>=1.12.0
+pillow>=10.0.0
+
+# Veri Analizi ve Görselleştirme
 matplotlib>=3.8.0
 seaborn>=0.13.0
 pandas>=2.2.0
-pillow>=10.0.0
+
+# Web ve API Arka Uç (FastAPI)
+fastapi>=0.110.0
+uvicorn[standard]>=0.28.0
+python-multipart>=0.0.9
+pydantic>=2.6.0
+pyyaml>=6.0.1
+httpx>=0.27.0
+
+# Güvenlik ve Şifreleme (Öneri listesi)
+passlib[bcrypt]>=1.7.4
+bcrypt>=4.0.0
+cryptography>=42.0.0
+
+# Test
 pytest>=8.0.0
-flask>=3.0.0

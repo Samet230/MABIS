@@ -1,0 +1,43 @@
+# configs/features.yaml
+# Öznitelik Çıkarıcı Konfigürasyonu (METHOD.md uyumlu)
+
+lbp:
+  base:
+    radius: 1
+    n_points: 8
+    method: "uniform"
+  extended:
+    radius: 3
+    n_points: 24
+    method: "uniform"
+
+glcm:
+  distances: [1, 2, 3]
+  angles: [0.0, 0.7853981633974483, 1.5707963267948966, 2.356194490192345]  # [0, 45, 90, 135 derece]
+  levels: 16
+  properties:
+    - "contrast"
+    - "dissimilarity"
+    - "homogeneity"
+    - "energy"
+    - "correlation"
+    - "ASM"
+
+sift:
+  n_features: 500
+  contrast_threshold: 0.04
+  edge_threshold: 10
+  sigma: 1.6
+  lowe_ratio: 0.75
+
+orb:
+  n_features: 1000
+  scale_factor: 1.2
+  n_levels: 8
+  edge_threshold: 31
+  first_level: 0
+  wta_k: 2
+  patch_size: 31
+  fast_threshold: 20
+  lowe_ratio: 0.75
+  ransac_reproj_threshold: 5.0

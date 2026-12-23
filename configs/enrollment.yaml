@@ -1,0 +1,58 @@
+# configs/enrollment.yaml
+# ZooID (MABIS) - Çoklu Kareyle Kayıt Konfigürasyonu (FR-04)
+
+enrollment:
+  min_shots_required: 3         # Başarılı kayıt için asgari kaliteli kare sayısı
+  max_shots_allowed: 10         # Tek oturumda kabul edilecek azami kare sayısı
+  default_feature_method: "hybrid" # Klasik hibrit (ORB+SIFT+RANSAC) varsayılan ('hybrid', 'orb', 'sift', 'lbp', 'glcm', 'lbp_glcm')
+  enforce_quality_gate: true    # Bulanıklık/ışık/kirlilik kalite denetimi zorunlu mu
+  allow_fallback_segmentation: true # Kontur bulunamazsa merkez kırpma fallback (kedi/köpek uyumu)
+  allow_cattle_fallback_segmentation: false # Sığırda burun konturu yoksa kaydı reddet (kirlilik koruması)
+
+# Kayıt içi aynı-birey biyometrik tutarlılık kapısı (Varyant A - bağlı graf / v2 klasik ML)
+# Tüm ağırlık, model seçimi, kural ve eşikler yalnızca validation kümesinde seçilmiştir:
+# results/enrollment_consistency_calibration.json & results/enrollment_consistency_v2_eval.json
+consistency_check:
+  enabled: true
+  require_connected_component: true
+  texture_min_pair_score: 0.70
+  species:
+    cattle:
+      enabled: true
+      hybrid_aggregation: "mean"
+      composite_hybrid_weight: 1.0
+      composite_color_weight: 0.0
+      composite_lbp_weight: 0.0
+      hybrid_min_pair_score: 0.0091      # Test: TAR %100.0 (D1 25/25, D2 15/15), 2+1 rej %100.0, 1+1+1 rej %100.0, AUC 0.9911
+      orb_aggregation: "max"
+      orb_min_pair_score: 0.0104         # Legacy ORB test: TAR %95.0, 2+1 rej %75.0, 1+1+1 rej %92.5
+    cat:
+      enabled: true
+      v2_enabled: true
+      v2_model_path: "models/cat_consistency_v2.joblib"
+      v2_rule: "connected_with_floor"
+      v2_edge_threshold: 0.3050          # D5 test (RandomForest_Shallow): TAR %83.6 (46/55), 2+1 rej %90.9 (150/165), 1+1+1 rej %97.6 (161/165), AUC 0.9425, EER %14.65
+      v2_min_pair_floor: 0.1677
+      hybrid_aggregation: "mean"
+      composite_hybrid_weight: 0.60
+      composite_color_weight: 0.40
+      composite_lbp_weight: 0.0
+      composite_hybrid_scale: 10.0
+      hybrid_min_pair_score: 0.4058      # v1 yedek eşik (v2 model dosyası yoksa): D5 test AUC 0.9231
+      orb_aggregation: "max"
+      orb_min_pair_score: 0.0092
+    dog:
+      enabled: true
+      v2_enabled: true
+      v2_model_path: "models/dog_consistency_v2.joblib"
+      v2_rule: "connected_with_floor"
+      v2_edge_threshold: 0.5050          # D4 test (HistGradientBoosting_Reg): TAR %66.7 (40/60), 2+1 rej %82.2 (148/180), 1+1+1 rej %96.1 (173/180), AUC 0.8398, EER %24.44
+      v2_min_pair_floor: 0.2777
+      hybrid_aggregation: "mean"
+      composite_hybrid_weight: 0.50
+      composite_color_weight: 0.50
+      composite_lbp_weight: 0.0
+      composite_hybrid_scale: 10.0
+      hybrid_min_pair_score: 0.4694      # v1 yedek eşik (v2 model dosyası yoksa): D4 test AUC 0.7877
+      orb_aggregation: "max"
+      orb_min_pair_score: 0.0090

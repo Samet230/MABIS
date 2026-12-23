@@ -1,0 +1,23 @@
+# configs/preprocess.yaml
+# Ön işleme hattı parametreleri (Deterministik)
+
+roi_target_width: 300
+roi_target_height: 300
+
+clahe:
+  clip_limit: 2.0
+  tile_grid_size: [8, 8]
+
+median_filter:
+  kernel_size: 3
+
+gaussian_blur:
+  kernel_size: [3, 3]
+  sigma_x: 0.5
+
+specular_glare:
+  enabled: true
+  value_threshold: 242
+  saturation_threshold: 45
+  max_component_area_ratio: 0.025
+  inpaint_radius: 2
